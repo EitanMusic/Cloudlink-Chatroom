@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>CloudLink Chatroom</title>
+  <style>
+    body { 
+      font-family: sans-serif; 
+      padding: 0; 
+      margin: 0; 
+      background: #f0f0f0; 
+    }
+
+    /* Header bar */
+    header {
+      background-color: #3fbf91; /* CloudLink green with slight blue */
+      color: white;
+      padding: 15px 20px;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .container {
+      padding: 20px;
+    }
+
+    .section {
+      margin-top: 20px; 
+      background: #fff;
+      padding: 10px;
+      border: 1px solid #ccc;
+    }
+
+    #log { 
+      border: 1px solid #ccc; 
+      padding: 10px; 
+      height: 400px; 
+      overflow-y: auto; 
+      background: #fff; 
+    }
+
+    input, button { 
+      margin: 5px 0; 
+      padding: 5px; 
+      font-family: sans-serif;
+      font-size: 14px;
+    }
+
+    input { 
+      width: 300px; 
+    }
+
+    button:hover {
+      background: #eee;
+      cursor: pointer;
+    }
+
+    pre { 
+      background: #f4f4f4; 
+      padding: 5px; 
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <header>CloudLink Chatroom</header>
+
+  <div class="container">
+    <div class="section">
+      <h4>Connect to a room:</h4>
+      <input id="roomName" placeholder="Room name (e.g., default)">
+      <input id="username" placeholder="Username (optional)">
+      <button onclick="connectRoom()">Connect</button>
+    </div>
+
+    <div class="section">
+      <h4>Chat:</h4>
+      <input id="msg" placeholder="Type a message">
+      <button onclick="sendChat()">Send</button>
+    </div>
+
+    <div class="section">
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <script>
+    let socket = null;
+    let currentRoom = "default";
+    let currentUser = "webUser" + Math.floor(Math.random() * 10000);
+
+    function connectRoom() {
+      if (socket) {
+        socket.close();
+        log("Disconnected from previous room.");
+      }
+
+      const roomInput = document.getElementById("roomName").value.trim();
+      const userInput = document.getElementById("username").value.trim();
+
+      currentRoom = roomInput || "default";
+      currentUser = userInput || "webUser" + Math.floor(Math.random() * 10000);
+
+      socket = new WebSocket("wss://cl.mikedev101.cc/");
+
+      socket.onopen = () => {
+        log(`Connected as ${currentUser} to room "${currentRoom}"`);
+        const handshake = { cmd: "handshake", name: currentUser, rooms: [currentRoom] };
+        socket.send(JSON.stringify(handshake));
+      };
+
+      socket.onmessage = (event) => {
+        let data;
+        try { data = JSON.parse(event.data); } catch { return; }
+
+        if ((data.cmd === "pvar" || data.cmd === "gmsg") && data.val) {
+          const messageText = Array.isArray(data.val) ? data.val.join(" ") : data.val;
+          log(messageText);
+        }
+      };
+
+      socket.onerror = (err) => {
+        log("WebSocket error");
+        console.error(err);
+      };
+
+      socket.onclose = () => log("Disconnected from server.");
+    }
+
+    function sendChat() {
+      const text = document.getElementById("msg").value.trim();
+      if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+
+      const messageToSend = `${currentUser}: ${text}`;
+      sendPacket(messageToSend);
+
+      document.getElementById("msg").value = "";
+    }
+
+    function sendPacket(text) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      const packet = { cmd: "gmsg", val: text, rooms: [currentRoom], id: currentUser };
+      socket.send(JSON.stringify(packet));
+    }
+
+    function log(msg) {
+      const line = document.createElement("pre");
+      line.textContent = msg;
+      document.getElementById("log").appendChild(line);
+      document.getElementById("log").scrollTop = document.getElementById("log").scrollHeight;
+    }
+  </script>
+</body>
+</html>
